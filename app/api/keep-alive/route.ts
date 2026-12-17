@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 
 // Supabase ucretsiz plani, haftada yeterli kullanim gormeyen projeleri duraklatir.
 // Vercel Cron bu adresi her gun bir kez cagirir; sitenin kendi baglantisiyla
-// veritabanindan tek bir okuma yapilir ve proje "aktif" sayilir.
+// veritabanina bir yazma yapilir ve proje "aktif" sayilir.
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
@@ -21,14 +21,13 @@ export async function GET(request: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { error } = await supabase
-    .from("subscriptions")
-    .select("id", { count: "exact", head: true })
-    .limit(1);
+  // keep_alive() tek satirlik keep_alive tablosuna zaman yazar (gercek okuma + yazma).
+  // Onceki HEAD okumasi RLS yuzunden 0 satir donuyordu ve yetersiz sayilmis olabilir.
+  const { data, error } = await supabase.rpc("keep_alive");
 
   if (error) {
     return Response.json({ ok: false, error: error.message }, { status: 502 });
   }
 
-  return Response.json({ ok: true, at: new Date().toISOString() });
+  return Response.json({ ok: true, pinged_at: data, at: new Date().toISOString() });
 }
